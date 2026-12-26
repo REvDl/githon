@@ -1,0 +1,28 @@
+name: githon
+on:
+  schedule:
+    - cron: "15 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow==11.0.0
+      - run: |
+          mkdir -p dist
+          python githon.py --user "${{ github.repository_owner }}" --tz 1 --out dist/githon.gif
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: output
+          force_orphan: true
+          commit_message: "chore(githon): update daily animation"
