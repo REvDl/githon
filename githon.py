@@ -7,15 +7,21 @@ from PIL import Image, ImageDraw
 W, H, SCALE, FRAMES = 200, 100, 4, 72
 BUG_RE = re.compile(r"\b(fix(es|ed)?|bugs?|bugfix|hotfix|баг\w*|фикс\w*|исправ\w*)\b", re.I)
 GOOD_DAY = 5
+TOP = 34
+BOTTOM = 8
+EYE = (10, 12, 18)
 OUT = (24, 40, 24)
 BORDER = (48, 54, 61)
-THEMES = {
-    "classic": (OUT, (92, 170, 70), (214, 190, 70), (190, 225, 130)),
-    "python": ((20, 34, 58), (66, 114, 164), (244, 196, 48), (250, 232, 150)),
-    "js": ((70, 52, 12), (232, 194, 52), (84, 68, 40), (252, 236, 160)),
-    "rust": ((52, 24, 16), (190, 92, 52), (84, 40, 28), (238, 178, 130)),
-    "go": ((16, 48, 60), (70, 176, 196), (226, 248, 250), (188, 232, 236)),
-}
+def lighten(color, k):
+    return tuple(round(c + (255 - c) * k) for c in color)
+
+THEMES = {name: (out, body, spot, lighten(body, 0.3)) for name, out, body, spot in (
+    ("classic", OUT, (92, 170, 70), (214, 190, 70)),
+    ("python", (20, 34, 58), (66, 114, 164), (244, 196, 48)),
+    ("js", (70, 52, 12), (232, 194, 52), (120, 88, 36)),
+    ("rust", (52, 24, 16), (190, 92, 52), (96, 44, 28)),
+    ("go", (16, 48, 60), (70, 176, 196), (32, 100, 128)),
+)}
 LANG_THEMES = {"python": "python", "javascript": "js", "typescript": "js",
                "rust": "rust", "go": "go", "c": "go", "c++": "go"}
 
@@ -168,8 +174,13 @@ def draw_food(g, kind, x, y, f):
     else:
         g.rectangle([x - 3, y - 3, x + 3, y + 3], (57, 211, 83), OUT)
 
+def taper(i, n):
+    s = min(1, (n - i) / (n * 0.3))
+    return s * s * (3 - 2 * s) * 0.8 + s * 0.2
+
 def draw_snake(g, pts, radii, heading, f, colors, asleep=False):
     out, body, spots, belly = colors
+    shine = lighten(body, 0.18)
     n = len(pts)
     lag = int(max(radii)) + 3
 
@@ -177,37 +188,59 @@ def draw_snake(g, pts, radii, heading, f, colors, asleep=False):
         (x, y), r = pts[i], radii[i] + extra
         g.ellipse([x - r, y - r, x + r, y + r], color)
 
-    def spot(i):
-        if 6 <= i < n - 4 and (i - 6) % 9 == 0:
-            (x, y), r = pts[i], max(1, radii[i] * 0.5)
-            g.ellipse([x - r, y - r, x + r, y + r], spots)
+    def dot(x, y, r, color):
+        g.ellipse([x - r, y - r, x + r, y + r], color)
+
+    def saddle(i):
+        (x, y), r = pts[i], radii[i]
+        (ax, ay), (bx, by) = pts[i + 1], pts[i - 1]
+        d = math.hypot(bx - ax, by - ay) or 1
+        ux, uy = (bx - ax) / d, (by - ay) / d
+        g.polygon([(x + ux * u - uy * v, y + uy * u + ux * v) for u, v in
+                   ((-3.5, 0), (-1, -0.8 * r), (1, -0.8 * r), (3.5, 0), (1, 0.8 * r), (-1, 0.8 * r))], spots)
+
+    def detail(i):
+        (x, y), r = pts[i], radii[i]
+        if r > 2:
+            dot(x, y - r * 0.55, max(0.6, r * 0.2), shine)
+            dot(x, y + r * 0.72, max(0.4, r * 0.1), belly)
+        c = i + 3
+        if 7 <= c < n - 5 and (c - 7) % 9 == 0:
+            saddle(c)
 
     for i in range(n - 1, -1, -1):
         circle(i, 1, out)
         for j in range(min(n, i + lag) - 1, i - 1, -1):
             circle(j, 0, body)
         if i + 2 * lag < n:
-            spot(i + 2 * lag)
+            detail(i + 2 * lag)
     for i in range(min(n, 2 * lag) - 1, -1, -1):
-        spot(i)
+        detail(i)
+
     x, y = pts[0]
     r = radii[0] + 1
     hx, hy = math.cos(heading), math.sin(heading)
+
+    def local(u, v):
+        return (x + hx * u * r - hy * v * r, y + hy * u * r + hx * v * r)
+
     if not asleep and f % 12 < 4:
-        tip = (x + hx * (r + 6), y + hy * (r + 6))
-        g.line([(x, y), tip], (230, 60, 90))
-        for s in (-1, 1):
-            g.line([tip, (tip[0] + hx * 2 - hy * 2 * s, tip[1] + hy * 2 + hx * 2 * s)], (230, 60, 90))
-    g.ellipse([x - r - 1, y - r - 1, x + r + 1, y + r + 1], out)
-    g.ellipse([x - r, y - r, x + r, y + r], body)
-    g.ellipse([x - r + 2, y, x + r - 2, y + r - 1], belly)
-    for s in (-1, 1):
-        ex, ey = x + s * 2.5, y - 2
+        red = (230, 60, 90)
+        g.line([local(1.5, 0), local(2.8, 0)], red)
+        for side in (-0.45, 0.45):
+            g.line([local(2.8, 0), local(3.3, side)], red)
+    half = ((-0.7, 0.85), (0, 1.25), (0.8, 1.1), (1.5, 0.75), (2.0, 0.35))
+    shape = [local(u, -v) for u, v in half] + [local(u, v) for u, v in reversed(half)]
+    g.polygon(shape, fill=body, outline=out)
+    dot(*local(1.1, 0), r * 0.25, shine)
+    for side in (-0.7, 0.7):
+        ex, ey = (round(c - 0.5) for c in local(0.75, side))
         if asleep:
-            g.line([(ex - 1, ey), (ex + 1, ey)], out)
+            g.line([(ex - 1, ey), (ex, ey + 1), (ex + 1, ey + 1), (ex + 2, ey)], EYE)
         else:
-            g.rectangle([ex - 1, ey - 1, ex + 1, ey + 1], out)
-            g.point((ex, ey - 1), (255, 255, 255))
+            g.rectangle([ex - 1, ey - 1, ex + 2, ey + 2], belly)
+            g.rectangle([ex, ey, ex + 1, ey + 1], EYE)
+            g.point((ex, ey), (255, 255, 255))
 
 PATH = [(100 + 76 * math.cos(a), 72 + 17 * math.sin(a) + 3 * math.sin(9 * a))
         for a in (2 * math.pi * i / 720 for i in range(721))]
@@ -229,7 +262,7 @@ def draw_z(g, x, y, z, color, outline=None):
     g.line(line, color)
 
 def save_transparent(frames, out):
-    colors = sorted({c for im in frames for _, c in im.getcolors(W * H * SCALE * SCALE) if c[3]})
+    colors = sorted({c for im in frames for _, c in im.getcolors(im.width * im.height) if c[3]})
     index = {c: i + 1 for i, c in enumerate(colors)}
     palette = [0, 0, 0] + [v for c in colors for v in c[:3]]
     images = []
@@ -257,7 +290,7 @@ def render(d, out, bg="transparent", theme="auto"):
     frames = []
     for f in range(FRAMES):
         t = f / FRAMES
-        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)) if clear else background(sky, f)
+        im = Image.new("RGBA", (W, H + BOTTOM), (0, 0, 0, 0)) if clear else background(sky, f)
         g = ImageDraw.Draw(im)
         if asleep:
             n = max(65, int(length / 2))
@@ -269,12 +302,12 @@ def render(d, out, bg="transparent", theme="auto"):
                 da = 2 / rad
                 angle += da
                 rad = max(4, rad - gap * da / (2 * math.pi))
-            radii = [max(1, (girth + breath) * min(1, (n - i) / (n * 0.3))) for i in range(n)]
-            draw_snake(g, pts, radii, 0, f, colors, asleep=True)
+            radii = [max(1, (girth + breath) * taper(i, n)) for i in range(n)]
+            draw_snake(g, pts, radii, -0.4, f, colors, asleep=True)
             hx, hy = pts[0]
             for j in range(3):
                 p = (t + j / 3) % 1
-                x, y, z = hx + 8 + 12 * p, hy - 6 - 28 * p, 2 + 3 * p
+                x, y, z = hx + 11 + 12 * p, hy - 6 - 28 * p, 2 + 3 * p
                 if clear:
                     draw_z(g, x, y, z + 2, (140, 160, 190), BORDER)
                 else:
@@ -290,7 +323,7 @@ def render(d, out, bg="transparent", theme="auto"):
             pts = [at(head - 2 * i) for i in range(n)]
             radii = []
             for i in range(n):
-                r = (girth + 0.4 * eaten) * min(1, (n - i) / (n * 0.35))
+                r = (girth + 0.4 * eaten) * taper(i, n)
                 for u, _ in spots:
                     back = ((t - u) % 1) * LOOP * 1.3
                     if back < length * 0.8:
@@ -298,11 +331,12 @@ def render(d, out, bg="transparent", theme="auto"):
                 radii.append(max(1, r))
             (ax, ay), (bx, by) = at(head - 3), at(head + 3)
             draw_snake(g, pts, radii, math.atan2(by - ay, bx - ax), f, colors)
-        im = im.resize((W * SCALE, H * SCALE), Image.NEAREST)
+        im = im.resize((W * SCALE, im.height * SCALE), Image.NEAREST)
         if not clear:
             ImageDraw.Draw(im).rectangle([0, 0, im.width - 1, im.height - 1], outline=BORDER)
         frames.append(im)
     if clear:
+        frames = [im.crop((0, TOP * SCALE, W * SCALE, (H + BOTTOM) * SCALE)) for im in frames]
         save_transparent(frames, out)
     else:
         frames[0].save(out, save_all=True, append_images=frames[1:], duration=90, loop=0)
@@ -321,7 +355,7 @@ def main():
     if a.demo:
         d = dict(lang=a.lang, total=a.total, yesterday=0 if a.demo == "sleep" else 8,
                  merged=int(a.demo == "lucky"), hours=[] if a.demo == "sleep" else
-                 [23] if a.demo == "bugs" else [19],
+                 [23] if a.demo == "bugs" else [14],
                  messages=["fix: typo", "bug in parser", "hotfix"] if a.demo == "bugs" else [])
     else:
         token = os.environ.get("GITHUB_TOKEN")
