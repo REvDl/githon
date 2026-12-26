@@ -160,12 +160,19 @@ def background(kind, f):
     draw_ground(g, kind, ground)
     return im
 
-def draw_food(g, kind, x, y, f):
+def draw_food(g, kind, x, y, f, face=1):
     if kind == "bug":
-        for dx in (-3, 0, 3):
-            leg = (f // 3 + dx) % 2
-            g.line([(x + dx, y - 3 - leg), (x + dx, y + 3 + leg)], OUT)
-        g.ellipse([x - 3, y - 2, x + 3, y + 2], (200, 50, 50), OUT)
+        x, y = round(x), round(y)
+        dark, limb = (48, 16, 20), (110, 118, 129)
+        for i, dx in enumerate((-2, 0, 2)):
+            for side in (-1, 1):
+                step = 1 if (f // 3 + i + (side > 0)) % 2 else -1
+                g.line([(x + dx, y + 4 * side), (x + dx + step, y + 5 * side)], limb)
+        for side in (-1, 1):
+            g.line([(x + 7 * face, y + 2 * side), (x + 8 * face, y + 3 * side)], limb)
+        g.ellipse([x + 4 * face - 2, y - 2, x + 4 * face + 2, y + 2], (88, 34, 40), dark)
+        g.ellipse([x - 4, y - 3, x + 4, y + 3], (210, 55, 55), dark)
+        g.line([(x - 3, y), (x + 3, y)], dark)
     elif kind == "mouse":
         g.line([(x - 4, y), (x - 9, y - 2)], (230, 150, 160))
         g.ellipse([x - 4, y - 3, x + 4, y + 2], (170, 170, 180), OUT)
@@ -234,12 +241,13 @@ def draw_snake(g, pts, radii, heading, f, colors, asleep=False):
     g.polygon(shape, fill=body, outline=out)
     dot(*local(1.1, 0), r * 0.25, shine)
     for side in (-0.7, 0.7):
+        if not asleep:
+            side -= math.copysign(1 / r, side)
         ex, ey = (round(c - 0.5) for c in local(0.75, side))
         if asleep:
             g.line([(ex - 1, ey), (ex, ey + 1), (ex + 1, ey + 1), (ex + 2, ey)], EYE)
         else:
-            g.rectangle([ex - 1, ey - 1, ex + 2, ey + 2], belly)
-            g.rectangle([ex, ey, ex + 1, ey + 1], EYE)
+            g.rectangle([ex, ey, ex + 1, ey + 1], out)
             g.point((ex, ey), (255, 255, 255))
 
 PATH = [(100 + 76 * math.cos(a), 72 + 17 * math.sin(a) + 3 * math.sin(9 * a))
@@ -275,12 +283,19 @@ def save_transparent(frames, out):
     images[0].save(out, save_all=True, append_images=images[1:], duration=90, loop=0,
                    transparency=0, background=0, disposal=2, optimize=False)
 
+def border_color(value):
+    if value.lower() == "none":
+        return None
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise argparse.ArgumentTypeError("expected #RRGGBB or none")
+    return tuple(bytes.fromhex(value[1:]))
+
 def pick_theme(theme, lang):
     if theme != "auto":
         return theme
     return LANG_THEMES.get((lang or "").lower(), "classic")
 
-def render(d, out, bg="transparent", theme="auto"):
+def render(d, out, bg="transparent", theme="auto", border=BORDER):
     colors = THEMES[pick_theme(theme, d.get("lang"))]
     clear = bg == "transparent"
     length = 35 + 220 * growth(d["total"])
@@ -318,7 +333,8 @@ def render(d, out, bg="transparent", theme="auto"):
             for u, kind in spots:
                 if u - 0.25 <= t < u:
                     x, y = at(u * LOOP)
-                    draw_food(g, kind, x, y, f)
+                    face = 1 if at(u * LOOP + 3)[0] >= at(u * LOOP - 3)[0] else -1
+                    draw_food(g, kind, x, y, f, face)
             n = int(length / 2)
             pts = [at(head - 2 * i) for i in range(n)]
             radii = []
@@ -332,8 +348,8 @@ def render(d, out, bg="transparent", theme="auto"):
             (ax, ay), (bx, by) = at(head - 3), at(head + 3)
             draw_snake(g, pts, radii, math.atan2(by - ay, bx - ax), f, colors)
         im = im.resize((W * SCALE, im.height * SCALE), Image.NEAREST)
-        if not clear:
-            ImageDraw.Draw(im).rectangle([0, 0, im.width - 1, im.height - 1], outline=BORDER)
+        if not clear and border:
+            ImageDraw.Draw(im).rectangle([0, 0, im.width - 1, im.height - 1], outline=border)
         frames.append(im)
     if clear:
         frames = [im.crop((0, TOP * SCALE, W * SCALE, (H + BOTTOM) * SCALE)) for im in frames]
@@ -349,20 +365,21 @@ def main():
     p.add_argument("--demo", choices=["bugs", "lucky", "sleep"])
     p.add_argument("--total", type=int, default=1500, help="only for --demo")
     p.add_argument("--bg", choices=["transparent", "scene"], default="transparent")
+    p.add_argument("--border", type=border_color, default="#30363d", help="scene frame: #RRGGBB or none")
     p.add_argument("--theme", choices=["auto", *THEMES], default="auto")
     p.add_argument("--lang", help="only for --demo")
     a = p.parse_args()
     if a.demo:
         d = dict(lang=a.lang, total=a.total, yesterday=0 if a.demo == "sleep" else 8,
                  merged=int(a.demo == "lucky"), hours=[] if a.demo == "sleep" else
-                 [23] if a.demo == "bugs" else [14],
+                 [23] if a.demo == "bugs" else [19],
                  messages=["fix: typo", "bug in parser", "hotfix"] if a.demo == "bugs" else [])
     else:
         token = os.environ.get("GITHUB_TOKEN")
         if not (a.user and token):
             raise SystemExit("Needed --user and variable GITHUB_TOKEN (or --demo)")
         d = collect(a.user, token, a.tz)
-    render(d, a.out, a.bg, a.theme)
+    render(d, a.out, a.bg, a.theme, a.border)
     print(f"{a.out}: total {d['total']}, yesterday {d['yesterday']}, food {menu(d)}, {time_of_day(d['hours'])}")
 
 if __name__ == "__main__":
