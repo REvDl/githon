@@ -1,0 +1,71 @@
+name: "githon"
+description: "Generate a pixel-art python GIF from your daily GitHub activity"
+branding:
+  icon: "activity"
+  color: "green"
+
+inputs:
+  user:
+    description: "GitHub username"
+    required: false
+    default: ${{ github.repository_owner }}
+  token:
+    description: "GitHub token"
+    required: false
+    default: ${{ github.token }}
+  tz:
+    description: "User time-zone"
+    required: false
+    default: "0"
+  bg:
+    description: "Background"
+    required: false
+    default: "transparent"
+  theme:
+    description: "Theme"
+    required: false
+    default: "auto"
+  border:
+    description: "Border"
+    required: false
+    default: "#30363d"
+  branch:
+    description: "Branch for push"
+    required: false
+    default: "output"
+  out:
+    description: "Output filename inside the branch"
+    required: false
+    default: "githon.gif"
+
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - shell: bash
+      run: pip install --quiet pillow==11.0.0
+
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: |
+        mkdir -p dist
+        python "${{ github.action_path }}/githon.py" \
+          --user "${{ inputs.user }}" \
+          --tz "${{ inputs.tz }}" \
+          --bg "${{ inputs.bg }}" \
+          --theme "${{ inputs.theme }}" \
+          --border "${{ inputs.border }}" \
+          --out "dist/${{ inputs.out }}"
+    - name: Push to output branch
+      uses: peaceiris/actions-gh-pages@v4
+      with:
+        github_token: ${{ inputs.token }}
+        publish_dir: ./dist
+        publish_branch: ${{ inputs.branch }}
+        force_orphan: true
+        commit_message: "chore(githon): update daily animation"
