@@ -112,12 +112,26 @@ def draw_food(g, kind, x, y, f):
         g.rectangle([x - 3, y - 3, x + 3, y + 3], (57, 211, 83), OUT)
 
 def draw_snake(g, pts, radii, heading, f, asleep=False):
-    for extra, color in ((1, OUT), (0, BODY)):
-        for (x, y), r in zip(reversed(pts), reversed(radii)):
-            g.ellipse([x - r - extra, y - r - extra, x + r + extra, y + r + extra], color)
-    for i in range(6, len(pts) - 4, 9):
-        (x, y), r = pts[i], max(1, radii[i] * 0.5)
-        g.ellipse([x - r, y - r, x + r, y + r], SPOT)
+    n = len(pts)
+    lag = int(max(radii)) + 3
+
+    def circle(i, extra, color):
+        (x, y), r = pts[i], radii[i] + extra
+        g.ellipse([x - r, y - r, x + r, y + r], color)
+
+    def spot(i):
+        if 6 <= i < n - 4 and (i - 6) % 9 == 0:
+            (x, y), r = pts[i], max(1, radii[i] * 0.5)
+            g.ellipse([x - r, y - r, x + r, y + r], SPOT)
+
+    for i in range(n - 1, -1, -1):
+        circle(i, 1, OUT)
+        for j in range(min(n, i + lag) - 1, i - 1, -1):
+            circle(j, 0, BODY)
+        if i + 2 * lag < n:
+            spot(i + 2 * lag)
+    for i in range(min(n, 2 * lag) - 1, -1, -1):
+        spot(i)
     x, y = pts[0]
     r = radii[0] + 1
     hx, hy = math.cos(heading), math.sin(heading)
@@ -160,19 +174,22 @@ def render(d, out):
         im = background(sky, f)
         g = ImageDraw.Draw(im)
         if asleep:
-            n = int(length / 2)
-            breath = 0.3 * math.sin(2 * math.pi * t)
-            pts, angle = [], 0.6
+            n = max(65, int(length / 2))
+            breath = 0.25 * math.sin(2 * math.pi * t)
+            gap = 2.8 * girth
+            rad, angle, pts = math.sqrt(2 * n * gap / math.pi + 36), 0.25, []
             for i in range(n):
-                rad = max(3, 30 - i * 27 / max(n, 80))
-                pts.append((100 + rad * math.cos(angle), 72 + rad * 0.55 * math.sin(angle)))
-                angle += 2 / rad
-            radii = [max(1, (girth + breath) * min(1, (n - i) / (n * 0.35))) for i in range(n)]
+                pts.append((100 + rad * math.cos(angle), 72 + rad * 0.65 * math.sin(angle)))
+                da = 2 / rad
+                angle += da
+                rad = max(4, rad - gap * da / (2 * math.pi))
+            radii = [max(1, (girth + breath) * min(1, (n - i) / (n * 0.3))) for i in range(n)]
             draw_snake(g, pts, radii, 0, f, asleep=True)
+            hx, hy = pts[0]
             for j in range(3):
                 p = (t + j / 3) % 1
-                x, y, s = 134 + 14 * p, 62 - 32 * p, 2 + 3 * p
-                g.line([(x, y), (x + s, y), (x, y + s), (x + s, y + s)], (255, 255, 255))
+                x, y, z = hx + 8 + 12 * p, hy - 6 - 28 * p, 2 + 3 * p
+                g.line([(x, y), (x + z, y), (x, y + z), (x + z, y + z)], (255, 255, 255))
         else:
             head = t * LOOP
             eaten = sum(t >= u for u, _ in spots)
