@@ -60,7 +60,7 @@ jobs:
   draw:
     runs-on: ubuntu-latest
     steps:
-      - uses: REvDl/githon@v1.0.0
+      - uses: REvDl/githon@v1.0.1
         with:
           tz: 1
           bg: transparent

@@ -1,5 +1,5 @@
-name: "githon"
-description: "Generate a pixel-art python GIF from your daily GitHub activity"
+name: "githon-snake"
+description: "githon: generate a pixel-art python GIF from your daily GitHub activity"
 branding:
   icon: "activity"
   color: "green"
