@@ -71,6 +71,29 @@ def time_of_day(hours):
              "day" if h < 18 else "evening" for h in hours]
     return max(sorted(set(names)), key=names.count)
 
+def draw_ground(g, kind, ground):
+    rnd = random.Random(11)
+    delta = 18 if kind in ("night", "evening") else -18
+    shades = [tuple(c + d for c in ground) for d in (delta, delta * 2 // 3)]
+    stone = {"night": (52, 68, 70), "morning": (118, 138, 112),
+             "day": (136, 156, 120), "evening": (104, 102, 90)}[kind]
+
+    def spot():
+        while True:
+            x, y = rnd.randrange(2, W - 3), rnd.randrange(48, H - 2)
+            if not (73 <= x <= 132 and 60 <= y <= 91):
+                return x, y
+
+    for _ in range(rnd.randint(12, 16)):
+        x, y = spot()
+        color = rnd.choice(shades)
+        g.line([(x, y), (x, y - rnd.randint(1, 2))], color)
+        g.point([(x - 1, y - 1), (x + 1, y - rnd.randint(0, 1))], color)
+    for _ in range(rnd.randint(4, 6)):
+        x, y = spot()
+        w, h = rnd.choice([(2, 1), (3, 2)])
+        g.rectangle([x, y, x + w - 1, y + h - 1], stone)
+
 def background(kind, f):
     top, low, ground = {
         "night":   ((12, 14, 40), (30, 34, 72), (22, 48, 40)),
@@ -86,7 +109,7 @@ def background(kind, f):
     if kind == "night":
         rnd = random.Random(7)
         for i in range(40):
-            x, y = rnd.randrange(W), rnd.randrange(45)
+            x, y = rnd.randrange(W), rnd.randrange(42)
             if (f // 6 + i) % 7:
                 g.point((x, y), (255, 255, 220))
         g.ellipse([168, 8, 182, 22], (240, 240, 210))
@@ -95,6 +118,7 @@ def background(kind, f):
         y = {"morning": 30, "day": 8, "evening": 34}[kind]
         g.ellipse([168, y, 184, y + 16], (255, 220, 90))
     g.rectangle([0, 44, W, H], ground)
+    draw_ground(g, kind, ground)
     return im
 
 def draw_food(g, kind, x, y, f):
