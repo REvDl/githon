@@ -70,7 +70,7 @@ jobs:
 3. Embed the animation in your profile `README.md` (replace `<username>` with your GitHub handle):
 
 ```markdown
-![githon](https://raw/<username>/<username>/output/githon.gif)
+![githon](https://raw.githubusercontent.com/<username>/<username>/output/githon.gif)
 ```
 
 ## Action inputs
